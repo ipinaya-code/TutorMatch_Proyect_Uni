@@ -4,6 +4,7 @@ import { Brand } from '../components/Brand.jsx'
 import StudentPanel from './student/StudentPanel.jsx'
 import TutorPanel from './tutor/TutorPanel.jsx'
 import CoordinatorPanel from './coordinator/CoordinatorPanel.jsx'
+import DerPanel from './der/DerPanel.jsx'
 
 export default function AppShell({ me, db }) {
   const [on, setOn] = useState(navigator.onLine)
@@ -12,12 +13,14 @@ export default function AppShell({ me, db }) {
     window.addEventListener('online', u); window.addEventListener('offline', d)
     return () => { window.removeEventListener('online', u); window.removeEventListener('offline', d) }
   }, [])
-  const Panel = { 
+  const Panel = {
     estudiante: StudentPanel, 
     docente: TutorPanel, 
     tutor: TutorPanel, 
     revisor: TutorPanel, 
-    coordinador: CoordinatorPanel 
+    coordinador: CoordinatorPanel,
+    der: DerPanel,
+    administrador: DerPanel,
   }[me.role] || StudentPanel
   return (
     <>

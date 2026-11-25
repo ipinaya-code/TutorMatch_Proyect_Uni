@@ -18,6 +18,11 @@ services:
       - ./backend/init_db/01_init.sql:/docker-entrypoint-initdb.d/01_init.sql
       - ./backend/init_db/02_sync_especialidades_docentes.sql:/docker-entrypoint-initdb.d/02_sync_especialidades_docentes.sql
       - ./backend/init_db/03_propuestas_dos_tutores.sql:/docker-entrypoint-initdb.d/03_propuestas_dos_tutores.sql
+      - ./backend/init_db/04_der_admin_reportes.sql:/docker-entrypoint-initdb.d/04_der_admin_reportes.sql
+      - ./backend/init_db/05_confirmacion_revisor_der.sql:/docker-entrypoint-initdb.d/05_confirmacion_revisor_der.sql
+      - ./backend/init_db/06_panel_der_datos.sql:/docker-entrypoint-initdb.d/06_panel_der_datos.sql
+      - ./backend/init_db/07_proyecto_reemplazado.sql:/docker-entrypoint-initdb.d/07_proyecto_reemplazado.sql
+      - ./backend/init_db/08_un_tutor_activo_por_estudiante.sql:/docker-entrypoint-initdb.d/08_un_tutor_activo_por_estudiante.sql
 
   # ---------------------------------------------------
   # Servicio 2: Backend API (Python / FastAPI)
@@ -29,19 +34,40 @@ services:
     container_name: tutormatch_api
     restart: always
     depends_on:
-      - postgres_db
+      postgres_db:
+        condition: service_started
+      modelo_recomendacion:
+        condition: service_started
     environment:
       DB_HOST: postgres_db
       DB_PORT: 5432
       DB_NAME: tutormatch_db
       DB_USER: postgres
       DB_PASSWORD: postgrespassword
+      MODEL_API_URL: http://modelo_recomendacion:8000/recomendar
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Configura JWT_SECRET_KEY en .env}
+      DER_ADMIN_EMAIL: ${DER_ADMIN_EMAIL:-favio.ayala@adm.emi.edu.bo}
+      DER_ADMIN_PASSWORD: ${DER_ADMIN_PASSWORD:?Configura DER_ADMIN_PASSWORD en .env}
     ports:
       - "8000:8000"
     volumes:
       # Sincroniza la carpeta local con el contenedor para recarga en vivo sin reiniciar Docker
       - ./backend:/app
-      - ./modelo_de_recomendacion:/app/modelo_de_recomendacion
+
+  # ---------------------------------------------------
+  # Servicio 3: Modelo de recomendación (PyTorch / FastAPI)
+  # ---------------------------------------------------
+  modelo_recomendacion:
+    build:
+      context: ./modelo_de_recomendacion
+      dockerfile: Dockerfile
+    container_name: tutormatch_modelo
+    restart: always
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./modelo_de_recomendacion/datos:/app/datos
+      - ./modelo_de_recomendacion/artefactos:/app/artefactos
 
 volumes:
   postgres_data:

@@ -42,7 +42,7 @@ export default function GeneticDemo() {
         </h2>
         <p className="mt-4 max-w-2xl text-bone/75 text-base">
           El estudiante ingresa su título tentativo. La red extrae los descriptores técnicos por NLP, 
-          calcula los pesos de afinidad semántica y recomienda al docente tutor idóneo junto al comité revisor.
+          calcula la afinidad temática y recomienda al tutor idóneo y posibles revisores.
         </p>
 
         <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_1.3fr] items-center">
@@ -107,7 +107,7 @@ export default function GeneticDemo() {
             </div>
 
             <div className="pt-2 border-t border-bone/10 text-[11px] text-bone/60">
-              💡 <b>Regla EMI:</b> Al aceptar el tutor, la red designa automáticamente a 2 docentes revisores afines al tema.
+              💡 <b>Flujo:</b> El segundo docente elegido y una recomendación del algoritmo son opciones; el DER confirma al revisor final.
             </div>
           </div>
         </div>

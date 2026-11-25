@@ -5,7 +5,7 @@ ALTER TABLE usuarios
 ALTER TABLE usuarios DROP CONSTRAINT IF EXISTS usuarios_rol_check;
 ALTER TABLE usuarios
     ADD CONSTRAINT usuarios_rol_check
-    CHECK (rol IN ('estudiante', 'docente', 'revisor', 'tutor', 'coordinador'));
+    CHECK (rol IN ('estudiante', 'docente', 'revisor', 'tutor', 'coordinador', 'der'));
 
 UPDATE usuarios
 SET rol = 'docente'

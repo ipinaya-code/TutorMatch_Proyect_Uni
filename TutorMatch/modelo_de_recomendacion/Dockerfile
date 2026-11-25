@@ -21,8 +21,7 @@ RUN apt-get update && \
 # Copiar requirements e instalar dependencias Python
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir torch==2.1.2 --index-url https://download.pytorch.org/whl/cpu && \
-    pip install --no-cache-dir -r requirements.txt && \
+    pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt && \
     pip cache purge
 
 # Copiar código fuente
@@ -37,4 +36,4 @@ RUN mkdir -p /app/datos /app/artefactos
 EXPOSE 8000
 
 # Comando por defecto: entrenar + iniciar API
-CMD ["sh", "-c", "python entrenar.py && python recomendar.py --api"]
+CMD ["sh", "-c", "if [ ! -f /app/artefactos/modelo_tutores.pth ]; then python entrenar.py; fi && python recomendar.py --api --port 8000"]

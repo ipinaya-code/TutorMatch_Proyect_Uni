@@ -17,6 +17,7 @@ export default function TutorPanel({ me, db }) {
   const [buzon, setBuzon] = useState([])
   const [loadingBuzon, setLoadingBuzon] = useState(false)
   const [revisoresMap, setRevisoresMap] = useState({})
+  const [docenteActual, setDocenteActual] = useState(null)
   const [mensajeAccion, setMensajeAccion] = useState('')
 
   // Cargar datos individualizados del docente según su correo / identidad
@@ -51,6 +52,7 @@ export default function TutorPanel({ me, db }) {
         .map((especialidad) => especialidad.trim())
         .filter(Boolean)
       if (!activo) return
+      setDocenteActual(docenteBD)
       setPerfil({
         experienciaLaboral: info.experienciaLaboral,
         materiasDestacadas: materiasBD?.length ? materiasBD : [...info.materiasDestacadas],
@@ -77,7 +79,7 @@ export default function TutorPanel({ me, db }) {
       const res = await apiObtenerBuzonDocente(docenteId)
       if (res.exito && Array.isArray(res.datos)) {
         setBuzon(res.datos)
-        // Consultar revisores si están aceptados
+        // Consultar solo al revisor final si ya fue confirmado por el DER
         res.datos.forEach(async (p) => {
           if (p.estado === 'aceptado') {
             const revRes = await apiObtenerRevisoresProyecto(p.id)
@@ -100,7 +102,11 @@ export default function TutorPanel({ me, db }) {
     const docenteId = me?.backendId || me?.id || 1
     const res = await apiResponderPropuestaDocente(docenteId, proyectoId, accion)
 
-    // Actualizar en el estado local de la interfaz
+    if (!res.exito) {
+      setMensajeAccion(`No se pudo responder la propuesta: ${res.error}`)
+      return
+    }
+
     setBuzon(prev => prev.map(p => {
       if (p.id === proyectoId) {
         return { ...p, estado: accion === 'aceptar' ? 'aceptado' : 'rechazado' }
@@ -108,17 +114,12 @@ export default function TutorPanel({ me, db }) {
       return p
     }))
 
-    if (!res.exito) {
-      setMensajeAccion(`No se pudo responder la propuesta: ${res.error}`)
-      return
-    }
-
     if (accion === 'aceptar') {
       const revisores = await apiObtenerRevisoresProyecto(proyectoId)
       if (revisores.exito) {
         setRevisoresMap(prev => ({ ...prev, [proyectoId]: revisores.datos }))
       }
-      setMensajeAccion('✅ Has aceptado la tutoría. El segundo docente seleccionado fue asignado como revisor.')
+      setMensajeAccion('✅ Has aceptado la tutoría. El DER definirá y confirmará al revisor.')
     } else {
       setMensajeAccion('❌ Has RECHAZADO la propuesta. Se le notificó al estudiante para que busque otro tutor.')
     }
@@ -126,9 +127,13 @@ export default function TutorPanel({ me, db }) {
 
   // REGLA OFICIAL: MÁXIMO 3 PUPILOS
   const LIMITE_PUPILOS = 3
-  const pupilosAceptados = buzon.filter(p => p.estado === 'aceptado')
+  const LIMITE_REVISORES = 4
+  const pupilosAceptados = buzon.filter(
+    p => p.estado === 'aceptado' && !p.es_revisor && p.estado !== 'revisor_asignado'
+  )
   const cantidadPupilos = pupilosAceptados.length
   const cuposLibres = LIMITE_PUPILOS - cantidadPupilos
+  const cantidadRevisores = docenteActual?.revisores_asignados ?? 0
   const solicitudesPendientes = buzon.filter(p => p.estado === 'enviado_a_tutor').length
 
   // Guardar especialidades en la BD (con fallback local si backend no disponible)
@@ -215,6 +220,17 @@ export default function TutorPanel({ me, db }) {
             })}
           </div>
         </div>
+
+        <div className="panel !p-3 border-violet-400/40 bg-slate-900/90">
+          <span className="text-[10px] uppercase font-mono tracking-wider text-bone/60 block">
+            Revisiones asignadas
+          </span>
+          <span className="text-xs font-bold text-bone">
+            Capacidad: <b className={cantidadRevisores >= LIMITE_REVISORES ? 'text-rose-400' : 'text-violet-300'}>
+              {cantidadRevisores} / {LIMITE_REVISORES} Estudiantes
+            </b>
+          </span>
+        </div>
       </div>
 
       {/* 2. MENÚ DE PESTAÑAS (AVISOS / BUZÓN, PERFIL CV, HORARIOS) */}
@@ -291,7 +307,7 @@ export default function TutorPanel({ me, db }) {
               <span className="text-4xl block">📬</span>
               <h3 className="font-bold text-bone text-base">Buzón de Propuestas Vacío</h3>
               <p className="text-xs text-bone/60 max-w-md mx-auto">
-                Actualmente no tienes propuestas de estudiantes pendientes de revisión. El buzón se actualizará automáticamente cuando un estudiante de 8vo o 9no semestre seleccione tu perfil mediante el Recomendador Neuronal y envíe su propuesta con documento PDF (plazo reglamentario de 72 horas).
+                Actualmente no tienes propuestas de estudiantes pendientes de revisión. El buzón se actualizará automáticamente cuando un estudiante de 8vo semestre seleccione tu perfil mediante el Recomendador Neuronal y envíe su propuesta con documento PDF (plazo reglamentario de 72 horas).
               </p>
               <div className="pt-2">
                 <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
@@ -305,7 +321,10 @@ export default function TutorPanel({ me, db }) {
           <div className="space-y-4">
             {buzon.map((solicitud) => {
               const revisores = revisoresMap[solicitud.id] || []
-              const esAceptado = solicitud.estado === 'aceptado'
+              const esRevisorAsignado = solicitud.es_revisor || solicitud.estado === 'revisor_asignado'
+              const esPosibleRevisor = solicitud.estado === 'posible_revisor'
+              const esReemplazado = solicitud.estado === 'reemplazado'
+              const esAceptado = solicitud.estado === 'aceptado' && !esRevisorAsignado
               const esRechazado = solicitud.estado === 'rechazado'
               const esPendiente = solicitud.estado === 'enviado_a_tutor'
 
@@ -315,7 +334,11 @@ export default function TutorPanel({ me, db }) {
                   className={`panel space-y-4 border transition-all ${
                     esAceptado
                       ? 'border-emerald-500/40 bg-emerald-950/15'
-                      : esRechazado
+                      : esRevisorAsignado
+                      ? 'border-violet-500/40 bg-violet-950/15'
+                      : esPosibleRevisor
+                      ? 'border-azul/30 bg-slate-900/60'
+                      : esRechazado || esReemplazado
                       ? 'border-rose-500/30 bg-rose-950/10 opacity-75'
                       : 'border-azul/30 bg-slate-900/60 shadow-lg'
                   }`}
@@ -340,13 +363,20 @@ export default function TutorPanel({ me, db }) {
                       <span className={`px-2.5 py-1 text-xs font-mono font-bold rounded-full ${
                         esAceptado
                           ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                          : esRechazado
+                          : esRevisorAsignado
+                          ? 'bg-violet-500/20 text-violet-300 border border-violet-500/30'
+                          : esPosibleRevisor
+                          ? 'bg-azul/20 text-azul border border-azul/30'
+                          : esRechazado || esReemplazado
                           ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
                           : 'bg-amber-400/20 text-amber-300 border border-amber-400/30 animate-pulse'
                       }`}>
                         {esPendiente && '⏱️ Plazo de Revisión: 72 horas'}
                         {esAceptado && '✅ Pupilo Aceptado'}
+                        {esRevisorAsignado && '👥 Asignado como revisor'}
+                        {esPosibleRevisor && '👥 Posible revisor (pendiente DER)'}
                         {esRechazado && '❌ Propuesta Rechazada'}
+                        {esReemplazado && '⏹️ Proyecto reemplazado por otra asignación'}
                       </span>
                     </div>
                   </div>
@@ -389,17 +419,24 @@ export default function TutorPanel({ me, db }) {
                     </div>
                   </div>
 
-                  {/* REVISORES DESIGNADOS AUTOMÁTICAMENTE CUANDO ES ACEPTADO */}
-                  {esAceptado && revisores.length > 0 && (
+                  {/* Solo se muestra el revisor después de la confirmación del DER. */}
+                  {solicitud.estado === 'aceptado' && revisores.length > 0 && (
                     <div className="p-3 rounded-lg bg-emerald-950/25 border border-emerald-500/30 space-y-2">
                       <span className="text-xs font-bold text-emerald-400 uppercase tracking-wide flex items-center gap-1">
-                        <span>👥 Revisores Asignados Automáticamente por el Algoritmo Neuronal:</span>
+                        <span>👥 Revisor definitivo confirmado por el DER:</span>
                       </span>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                         {revisores.map((rev) => (
                           <div key={rev.id} className="p-2.5 rounded bg-black/40 border border-emerald-500/20 text-xs">
                             <p className="font-bold text-bone">{rev.revisor_nombre}</p>
                             <p className="text-[11px] text-bone/60">{rev.revisor_email}</p>
+                            <p className="text-[10px] text-bone/60 mt-1">
+                              {rev.estado === 'asignado'
+                                ? 'Revisor definitivo'
+                                : rev.origen === 'algoritmo'
+                                ? 'Recomendado por el algoritmo'
+                                : 'Posible revisor seleccionado por el estudiante'}
+                            </p>
                             <p className="text-[10px] text-emerald-400 mt-1">
                               Afinidad temática de revisión: {rev.afinidad_score}%
                             </p>

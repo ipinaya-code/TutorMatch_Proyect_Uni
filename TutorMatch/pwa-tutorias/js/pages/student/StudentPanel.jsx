@@ -21,7 +21,6 @@ export default function StudentPanel({ me }) {
   const [docentesRecomendados, setDocentesRecomendados] = useState([])
   
   // Selección y subida de PDF
-  const [tutorSeleccionado, setTutorSeleccionado] = useState(null)
   const [tutoresSeleccionados, setTutoresSeleccionados] = useState([])
   const [archivoPdf, setArchivoPdf] = useState(null)
   const [enviando, setEnviando] = useState(false)
@@ -43,51 +42,27 @@ export default function StudentPanel({ me }) {
 
   const ejecutarAnalisisNeuronal = async (texto) => {
     if (!texto.trim()) return
+    setTutoresSeleccionados([])
+    setMensajeEnvio('')
+    setPalabrasClave([])
+    setDocentesRecomendados([])
     setLoadingIA(true)
     try {
       const res = await apiAnalizarTema(texto)
       if (res.exito && res.datos) {
         setPalabrasClave(res.datos.palabras_clave || [])
         setDocentesRecomendados(res.datos.recomendaciones || [])
-        if (res.datos.recomendaciones?.length > 0) {
-          setTutorSeleccionado(res.datos.recomendaciones[0])
-          setTutoresSeleccionados([res.datos.recomendaciones[0]])
+        if (!res.datos.recomendaciones?.length) {
+          setMensajeEnvio('El recomendador no devolvió docentes disponibles para este tema.')
         }
       } else {
-        // Fallback local inmediato si el backend no está encendido o responde con error
-        simularAnalisisLocal(texto)
+        setMensajeEnvio(res.error || 'No se pudieron cargar las recomendaciones del servidor.')
       }
-    } catch {
-      simularAnalisisLocal(texto)
+    } catch (error) {
+      setMensajeEnvio(error.message || 'No se pudieron cargar las recomendaciones del servidor.')
     } finally {
       setLoadingIA(false)
     }
-  }
-
-  // Simulación inteligente local con el catálogo de los 15 docentes de PyTorch
-  const simularAnalisisLocal = (texto) => {
-    const stopwords = ['de', 'la', 'que', 'el', 'en', 'y', 'a', 'los', 'del', 'se', 'las', 'por', 'un', 'para', 'con', 'no', 'una', 'su', 'al', 'lo', 'como', 'sistema', 'caso', 'estudio', 'usando']
-    const tokens = texto.toLowerCase().match(/\b[a-záéíóúñ]{2,}\b/g) || []
-    const claves = [...new Set(tokens.filter(t => !stopwords.includes(t)))]
-    setPalabrasClave(claves)
-
-    const docentes = [
-      { docente_id: 11, nombre: 'Ing. Rodrigo Vargas', especialidades: 'Desarrollo Movil, Programacion Multiplataforma, Geolocalizacion', cursos: 'Desarrollo Movil', afinidad_porcentaje: 98.5, cupos_disponibles: 2, email: 'rvargas@adm.emi.edu.bo' },
-      { docente_id: 12, nombre: 'Lic. Fernando Pinto', especialidades: 'Internet de las Cosas, Sistemas Embebidos, Automatizacion', cursos: 'Internet de las Cosas', afinidad_porcentaje: 94.0, cupos_disponibles: 3, email: 'fpinto@adm.emi.edu.bo' },
-      { docente_id: 1, nombre: 'Ing. Marcelo Quiroga', especialidades: 'Inteligencia Artificial, Vision Computacional, Programacion', cursos: 'Inteligencia Artificial', afinidad_porcentaje: 86.5, cupos_disponibles: 2, email: 'mquiroga@adm.emi.edu.bo' },
-      { docente_id: 13, nombre: 'Lic. Pamela Suarez', especialidades: 'Cloud Computing, DevOps, Sistemas Distribuidos', cursos: 'Cloud Computing', afinidad_porcentaje: 82.0, cupos_disponibles: 2, email: 'psuarez@adm.emi.edu.bo' },
-      { docente_id: 8, nombre: 'Lic. Gabriela Paz', especialidades: 'Base de Datos, Modelado de Datos, Sistemas Transaccionales', cursos: 'Base de Datos', afinidad_porcentaje: 75.0, cupos_disponibles: 3, email: 'gpaz@adm.emi.edu.bo' }
-    ]
-
-    // Ajustar palabras coincidentes
-    const resultado = docentes.map(d => ({
-      ...d,
-      palabras_coincidentes: claves.filter(k => d.especialidades.toLowerCase().includes(k))
-    }))
-
-    setDocentesRecomendados(resultado)
-    setTutorSeleccionado(resultado[0])
-    setTutoresSeleccionados([resultado[0]])
   }
 
   const cargarMisProyectos = async () => {
@@ -97,18 +72,12 @@ export default function StudentPanel({ me }) {
       const res = await apiListarProyectosEstudiante(usuarioBackendId)
       if (res.exito && res.datos) {
         setMisProyectos(res.datos)
-        // Consultar revisores de proyectos aceptados
+        // Consultar el revisor definitivo de proyectos aceptados
         res.datos.forEach(async (p) => {
           if (p.estado === 'aceptado') {
             const revRes = await apiObtenerRevisoresProyecto(p.id)
             if (revRes.exito && revRes.datos) {
               setRevisoresMap(prev => ({ ...prev, [p.id]: revRes.datos }))
-            }
-
-            const cargarNotificaciones = async () => {
-              if (!usuarioBackendId) return
-              const res = await apiListarNotificaciones(usuarioBackendId)
-              if (res.exito && Array.isArray(res.datos)) setNotificaciones(res.datos)
             }
           }
         })
@@ -118,10 +87,16 @@ export default function StudentPanel({ me }) {
     }
   }
 
+  const cargarNotificaciones = async () => {
+    if (!usuarioBackendId) return
+    const res = await apiListarNotificaciones(usuarioBackendId)
+    if (res.exito && Array.isArray(res.datos)) setNotificaciones(res.datos)
+  }
+
   const handleEnviarPropuesta = async (e) => {
     e.preventDefault()
-    if (!tutoresSeleccionados.length) {
-      return setMensajeEnvio('Por favor selecciona al menos un docente recomendado.')
+    if (tutoresSeleccionados.length !== 2) {
+      return setMensajeEnvio('Debes seleccionar exactamente dos docentes recomendados.')
     }
     if (!archivoPdf) {
       return setMensajeEnvio('Debes adjuntar el PDF de tu propuesta.')
@@ -138,7 +113,7 @@ export default function StudentPanel({ me }) {
       })
 
       if (res.exito) {
-        setMensajeEnvio('¡Propuesta enviada con éxito! El docente tiene un plazo de 72 horas para responder.')
+        setMensajeEnvio('¡Propuesta enviada con éxito! Los dos docentes tienen 72 horas para responder.')
         cargarMisProyectos()
         cargarNotificaciones()
         setTab('mis_propuestas')
@@ -179,7 +154,7 @@ export default function StudentPanel({ me }) {
       {/* PESTAÑA 1: RECOMENDADOR NEURONAL INTERACTIVO */}
       {tab === 'ia_matcher' && (
         <div className="space-y-6">
-          <FlowPipeline step={tutorSeleccionado ? 3 : 2} />
+          <FlowPipeline step={tutoresSeleccionados.length === 2 ? 3 : 2} />
 
           {/* Gráfico 3D de la Red Neuronal */}
           <NeuralNetwork3D keywords={palabrasClave} topTutors={docentesRecomendados} />
@@ -245,15 +220,28 @@ export default function StudentPanel({ me }) {
           {/* Resultados: Docentes Recomendados */}
           <div className="space-y-3">
             <h2 className="text-lg font-extrabold flex items-center gap-2">
-              <span>👨‍🏫 Docentes Tutores Recomendados por Afinidad Neuronal</span>
-              <span className="text-xs font-normal text-bone/60">(Selecciona el que creas más conveniente)</span>
+              <span>👨‍🏫 Docentes recomendados por afinidad</span>
+              <span className="text-xs font-normal text-bone/60">(Selecciona exactamente dos)</span>
             </h2>
+            <p className="text-sm text-bone/70">
+              Elegidos: <b className="text-azul">{tutoresSeleccionados.length} / 2</b>.
+              El docente que acepte primero será tu tutor. El DER elegirá al revisor entre la otra opción
+              y una recomendación adicional del algoritmo; recibirás una notificación cuando quede confirmado.
+            </p>
+            {mensajeEnvio && (
+              <p role="alert" className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-200">
+                {mensajeEnvio}
+              </p>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {docentesRecomendados.map((doc) => {
-                const isSelected = tutorSeleccionado?.docente_id === doc.docente_id
+                const indiceSeleccion = tutoresSeleccionados.findIndex(
+                  (seleccionado) => seleccionado.docente_id === doc.docente_id
+                )
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={doc.docente_id}
                     onClick={() => {
                       const yaSeleccionado = tutoresSeleccionados.some(
@@ -264,17 +252,22 @@ export default function StudentPanel({ me }) {
                           (seleccionado) => seleccionado.docente_id !== doc.docente_id
                         )
                         setTutoresSeleccionados(nuevos)
-                        setTutorSeleccionado(nuevos[0] || null)
+                        setMensajeEnvio('')
                       } else if (tutoresSeleccionados.length < 2) {
+                        if (tutoresSeleccionados.length === 1 && doc.activo_como_revisor === false) {
+                          setMensajeEnvio('El segundo docente debe estar habilitado como posible revisor. Selecciona otro docente.')
+                          return
+                        }
                         const nuevos = [...tutoresSeleccionados, doc]
                         setTutoresSeleccionados(nuevos)
-                        setTutorSeleccionado(nuevos[0])
+                        setMensajeEnvio('')
                       } else {
                         setMensajeEnvio('Puedes seleccionar como máximo 2 docentes.')
                       }
                     }}
-                    className={`p-4 rounded-xl border cursor-pointer transition-all ${
-                      tutoresSeleccionados.some((seleccionado) => seleccionado.docente_id === doc.docente_id)
+                    aria-pressed={indiceSeleccion >= 0}
+                    className={`w-full p-4 rounded-xl border text-left cursor-pointer transition-all ${
+                      indiceSeleccion >= 0
                         ? 'bg-azul/15 border-azul shadow-xl shadow-azul/10 scale-[1.01]'
                         : 'bg-slate-900/40 border-bone/10 hover:border-bone/30'
                     }`}
@@ -284,7 +277,12 @@ export default function StudentPanel({ me }) {
                         <h3 className="font-bold text-base text-bone">{doc.nombre}</h3>
                         <p className="text-xs text-bone/60">{doc.email}</p>
                       </div>
-                      <div className="text-right">
+                      <div className="flex flex-col items-end gap-2 text-right">
+                        {indiceSeleccion >= 0 && (
+                          <span className="rounded-full bg-azul/20 px-2.5 py-1 text-[10px] font-bold text-azul">
+                            Selección {indiceSeleccion + 1}
+                          </span>
+                        )}
                         <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                           {doc.afinidad_porcentaje}% Afinidad
                         </span>
@@ -294,6 +292,9 @@ export default function StudentPanel({ me }) {
                     <div className="mt-3 text-xs space-y-1">
                       <p><b className="text-bone/80">Cursos que dicta:</b> <span className="text-bone/60">{doc.cursos}</span></p>
                       <p><b className="text-bone/80">Especialidades:</b> <span className="text-bone/60">{doc.especialidades}</span></p>
+                      {doc.activo_como_revisor === false && (
+                        <p className="text-[11px] text-amber-300">No está habilitado como posible revisor.</p>
+                      )}
                     </div>
 
                     {doc.palabras_coincidentes?.length > 0 && (
@@ -306,18 +307,18 @@ export default function StudentPanel({ me }) {
                         ))}
                       </div>
                     )}
-                  </div>
+                  </button>
                 )
               })}
             </div>
           </div>
 
           {/* Formulario de Confirmación y Subida de PDF */}
-          {tutorSeleccionado && (
+          {docentesRecomendados.length > 0 && (
             <form onSubmit={handleEnviarPropuesta} className="panel space-y-4 border-azul/40 bg-slate-900/80">
               <div className="flex items-center justify-between border-b border-bone/10 pb-3">
                 <h3 className="font-bold text-base text-azul">
-                📨 Formalizar Solicitud a {tutoresSeleccionados.length} docente(s)
+                📨 Enviar solicitud a dos docentes
                 </h3>
                 <span className="text-xs text-amber-400 font-mono">
                   ⏱️ Plazo de respuesta: 72 horas
@@ -325,8 +326,8 @@ export default function StudentPanel({ me }) {
               </div>
 
               <p className="text-xs text-bone/70">
-                Al enviar la solicitud, los docentes recibirán el mismo PDF y tema en su buzón. Se iniciará un plazo de
-                <b> 72 horas</b>. Si uno acepta, el otro será asignado como revisor automáticamente.
+                Ambos docentes recibirán el mismo PDF y tema, con un plazo de <b>72 horas</b>.
+                El primero que acepte será tu tutor. El DER elegirá al revisor entre tu otra opción y una recomendación del algoritmo.
               </p>
 
               <div>
@@ -347,8 +348,8 @@ export default function StudentPanel({ me }) {
                 </p>
               )}
 
-              <button className="btn btn-primary w-full" disabled={enviando}>
-                {enviando ? 'Enviando propuesta...' : `Enviar propuesta a ${tutoresSeleccionados.length} docente(s)`}
+              <button className="btn btn-primary w-full" disabled={enviando || tutoresSeleccionados.length !== 2}>
+                {enviando ? 'Enviando propuesta...' : `Enviar propuesta (${tutoresSeleccionados.length}/2 docentes seleccionados)`}
               </button>
             </form>
           )}
@@ -380,7 +381,13 @@ export default function StudentPanel({ me }) {
                     <div>
                       <h3 className="font-extrabold text-base text-bone">{p.titulo_tentativo}</h3>
                       <p className="text-xs text-bone/60 mt-0.5">
-                        Tutor Seleccionado: <b className="text-bone/90">{p.docente_nombre || 'No asignado'}</b>
+                        {p.estado === 'posible_revisor'
+                          ? 'Posible revisor seleccionado:'
+                          : p.estado === 'revisor_asignado'
+                          ? 'Revisor definitivo:'
+                          : 'Tutor seleccionado:'}
+                        {' '}
+                        <b className="text-bone/90">{p.docente_nombre || 'No asignado'}</b>
                       </p>
                     </div>
                     <div>
@@ -389,6 +396,8 @@ export default function StudentPanel({ me }) {
                           ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
                           : p.estado === 'rechazado'
                           ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
+                          : p.estado === 'reemplazado'
+                          ? 'bg-slate-500/20 text-slate-300 border border-slate-500/40'
                           : p.estado === 'expirado_72h'
                           ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
                           : 'bg-azul/20 text-azul border border-azul/40 animate-pulse'
@@ -396,6 +405,8 @@ export default function StudentPanel({ me }) {
                         {p.estado === 'enviado_a_tutor' && '⏳ Esperando respuesta (Plazo 72h)'}
                         {p.estado === 'aceptado' && '✅ Tutoría Aceptada'}
                         {p.estado === 'revisor_asignado' && '👥 Asignado como Revisor'}
+                        {p.estado === 'posible_revisor' && '👥 Posible revisor (pendiente DER)'}
+                        {p.estado === 'reemplazado' && '⏹️ Proyecto reemplazado'}
                         {p.estado === 'rechazado' && '❌ Rechazado'}
                         {p.estado === 'expirado_72h' && '⚠️ Plazo Expirado (Sin respuesta)'}
                       </span>
@@ -412,26 +423,22 @@ export default function StudentPanel({ me }) {
                     </div>
                   )}
 
-                  {/* Detalle si fue Aceptado: Mostrar Revisores recomendados por la Red Neuronal */}
+                  {/* Solo se muestra al estudiante el revisor después de la confirmación del DER. */}
                   {p.estado === 'aceptado' && (
                     <div className="mt-3 p-3 rounded-lg bg-emerald-950/20 border border-emerald-500/30 space-y-2">
                       <span className="text-xs font-bold text-emerald-400 uppercase tracking-wide flex items-center gap-1">
-                        <span>👥 Revisores Designados por el Algoritmo Neuronal:</span>
+                        <span>
+                          {revisores.length
+                            ? '👥 Revisor definitivo confirmado por el DER:'
+                            : '👥 Revisor pendiente de confirmación DER'}
+                        </span>
                       </span>
                       {revisores.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                          {revisores.map((rev) => (
-                            <div key={rev.id} className="p-2 rounded bg-black/30 border border-bone/10 text-xs">
-                              <p className="font-bold text-bone">{rev.revisor_nombre}</p>
-                              <p className="text-[11px] text-bone/60">{rev.revisor_email}</p>
-                              <p className="text-[10px] text-emerald-400 mt-1">
-                                Compatibilidad con el tema: {rev.afinidad_score}%
-                              </p>
-                            </div>
-                          ))}
-                        </div>
+                        <p className="text-sm font-bold text-bone">{revisores[0].revisor_nombre}</p>
                       ) : (
-                        <p className="text-xs text-bone/60">Cargando revisores asignados...</p>
+                        <p className="text-xs text-bone/60">
+                          El DER está revisando las opciones. Te notificaremos cuando se confirme el revisor.
+                        </p>
                       )}
                     </div>
                   )}
@@ -447,6 +454,12 @@ export default function StudentPanel({ me }) {
                         Buscar otro tutor ahora ➔
                       </button>
                     </div>
+                  )}
+
+                  {p.estado === 'reemplazado' && p.observacion_tutor && (
+                    <p className="rounded-lg border border-slate-500/30 bg-slate-500/10 p-3 text-xs text-slate-200">
+                      {p.observacion_tutor}
+                    </p>
                   )}
                 </div>
               )
@@ -511,8 +524,8 @@ export default function StudentPanel({ me }) {
               Si vence el plazo sin respuesta, el sistema libera la postulación para proteger el cronograma de grado del estudiante.
             </li>
             <li>
-              <b>Recomendación de Revisores:</b> Al confirmarse la tutoría, la red neuronal realiza una segunda pasada para
-              sugerir el comité de revisores afines al tema, garantizando que el tutor no forme parte de dicho comité.
+              <b>Revisor:</b> Cuando un docente acepte tu propuesta, el DER escogerá entre las dos opciones disponibles.
+              Te notificaremos el nombre del revisor elegido.
             </li>
           </ul>
         </div>

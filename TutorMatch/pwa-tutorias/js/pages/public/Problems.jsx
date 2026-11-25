@@ -9,7 +9,7 @@ export default function Problems() {
           El problema actual en la asignación de tutorías de grado
         </h2>
         <p className="mt-4 max-w-2xl text-bone/70 text-base">
-          Encontrar un docente apto según el tema propuesto es el mayor desafío en 8vo y 9no semestre. 
+          Encontrar un docente apto según el tema propuesto es el mayor desafío en 8vo semestre.
           Un mal asesoramiento por falta de especialidad perjudica el avance de titulación.
         </p>
         <ul className="mt-12 divide-y divide-bone/10 border-y border-bone/10">

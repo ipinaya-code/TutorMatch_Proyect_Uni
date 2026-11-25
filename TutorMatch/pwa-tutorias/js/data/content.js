@@ -7,7 +7,7 @@ export const NAV = [
 export const PROBLEMS = [
   { 
     t: 'Dificultad para encontrar un docente apto al tema', 
-    d: 'Los estudiantes de 8vo y 9no semestre presentan temas innovadores (IA, Cloud, Seguridad) pero terminan asignados a docentes que no dominan esa área específica.', 
+    d: 'Los estudiantes de 8vo semestre presentan temas innovadores (IA, Cloud, Seguridad) pero terminan asignados a docentes que no dominan esa área específica.',
     c: 'text-oro' 
   },
   { 
@@ -39,9 +39,9 @@ export const OBJECTIVES = [
     a: 'Buzón docente con control de expiración automática y notificación.' 
   },
   { 
-    v: 'Designar', 
-    d: 'automáticamente al comité de Revisores afines al tema en cuanto el tutor acepta el proyecto.', 
-    a: 'Garantía de idoneidad técnica en el tribunal de grado.' 
+    v: 'Seleccionar',
+    d: 'posibles revisores afines al tema y permitir que el DER confirme la asignación final.',
+    a: 'El DER elige entre el docente posible seleccionado por el estudiante y otra recomendación del algoritmo.'
   },
   { 
     v: 'Optimizar', 

@@ -1,17 +1,22 @@
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Optional, List
+import psycopg2
 import shutil
 import os
 
 from conexion import probar_conexion
+from servicios.seguridad import crear_token_acceso, requerir_der
 from servicios.usuarios import (
     verificar_credenciales_saga, 
     registrar_usuario, 
     listar_docentes_con_perfil,
-    actualizar_especialidades_docente
+    actualizar_especialidades_docente,
+    crear_usuario_administrado,
+    eliminar_usuario_administrado,
+    obtener_reportes_der,
 )
 from servicios.recomendador_neuronal import (
     extraer_palabras_clave, 
@@ -25,7 +30,9 @@ from servicios.proyectos import (
     responder_propuesta_docente,
     obtener_revisores_de_proyecto,
     listar_notificaciones,
-    marcar_notificacion_leida
+    marcar_notificacion_leida,
+    registrar_opciones_revisor_der,
+    asignar_revisor_der,
 )
 
 # Inicialización de la API
@@ -74,6 +81,21 @@ class ResponderPropuestaRequest(BaseModel):
     accion: str         # 'aceptar' o 'rechazar'
     observacion: Optional[str] = ""
 
+class AdminCrearUsuarioRequest(BaseModel):
+    nombre: str
+    email: str
+    password: str
+    rol: str
+    semestre: Optional[int] = 8
+    cursos_dictados: Optional[str] = ""
+    especialidades: Optional[str] = ""
+
+class AdminAsignarRevisorRequest(BaseModel):
+    revisor_id: int
+
+class AdminRegistrarOpcionesRevisorRequest(BaseModel):
+    revisor_estudiante_id: int
+
 # ----------------------------------------------------------------
 # ENDPOINTS GENERALES
 # ----------------------------------------------------------------
@@ -104,7 +126,11 @@ def login(datos: LoginSagaRequest):
             status_code=401, 
             detail="Credenciales inválidas. Revisa tu correo institucional o tu código SAGA."
         )
-    return {"mensaje": "Acceso concedido", "usuario": usuario}
+    return {
+        "mensaje": "Acceso concedido",
+        "usuario": usuario,
+        "access_token": crear_token_acceso(usuario),
+    }
 
 @app.post("/api/v1/auth/registro")
 def registro(datos: RegistroUsuarioRequest):
@@ -114,11 +140,81 @@ def registro(datos: RegistroUsuarioRequest):
             email=datos.email,
             codigo_saga=datos.codigo_saga,
             rol=datos.rol,
-            semestre=datos.semestre or 8
+            semestre=datos.semestre if datos.semestre is not None else 8
         )
         return {"mensaje": "Usuario registrado exitosamente", "usuario": nuevo}
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Error en registro: {str(e)}")
+
+# ----------------------------------------------------------------
+# ADMINISTRACIÓN DER Y REPORTES
+# ----------------------------------------------------------------
+@app.get("/api/v1/admin/reportes")
+def reportes_der(_der=Depends(requerir_der)):
+    return obtener_reportes_der()
+
+@app.post("/api/v1/admin/proyectos/{proyecto_id}/revisor")
+def confirmar_revisor_der(
+    proyecto_id: int,
+    datos: AdminAsignarRevisorRequest,
+    _der=Depends(requerir_der),
+):
+    try:
+        resultado = asignar_revisor_der(proyecto_id, datos.revisor_id)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if not resultado:
+        raise HTTPException(status_code=404, detail="No se encontró un proyecto aceptado pendiente de revisión.")
+    return {"mensaje": "Revisor confirmado correctamente.", "resultado": resultado}
+
+@app.post("/api/v1/admin/proyectos/{proyecto_id}/opciones-revisor")
+def registrar_opciones_revisor(
+    proyecto_id: int,
+    datos: AdminRegistrarOpcionesRevisorRequest,
+    _der=Depends(requerir_der),
+):
+    try:
+        resultado = registrar_opciones_revisor_der(
+            proyecto_id,
+            datos.revisor_estudiante_id,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if not resultado:
+        raise HTTPException(status_code=404, detail="No se encontró un proyecto aceptado pendiente de opciones.")
+    return {"mensaje": "Opciones de revisor registradas; el DER debe confirmar la opción final.", "resultado": resultado}
+
+@app.post("/api/v1/admin/usuarios", status_code=201)
+def agregar_usuario_der(datos: AdminCrearUsuarioRequest, _der=Depends(requerir_der)):
+    if not datos.nombre.strip() or "@" not in datos.email or not datos.password.strip():
+        raise HTTPException(status_code=400, detail="Nombre, correo y contraseña son obligatorios.")
+    if datos.semestre != 8:
+        raise HTTPException(status_code=400, detail="Todos los usuarios agregados deben registrarse en 8vo semestre.")
+    try:
+        usuario = crear_usuario_administrado(
+            nombre=datos.nombre,
+            email=datos.email,
+            password=datos.password,
+            rol=datos.rol,
+            semestre=datos.semestre if datos.semestre is not None else 8,
+            cursos_dictados=datos.cursos_dictados or "",
+            especialidades=datos.especialidades or "",
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except psycopg2.IntegrityError as error:
+        raise HTTPException(status_code=409, detail="El correo o código ya está registrado.") from error
+    return {"mensaje": "Usuario creado correctamente.", "usuario": usuario}
+
+@app.delete("/api/v1/admin/usuarios/{usuario_id}")
+def quitar_usuario_der(usuario_id: int, _der=Depends(requerir_der)):
+    try:
+        eliminado = eliminar_usuario_administrado(usuario_id)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    if not eliminado:
+        raise HTTPException(status_code=404, detail="No se encontró un estudiante o docente con ese ID.")
+    return {"mensaje": "Usuario eliminado correctamente.", "id": eliminado["id"]}
 
 # ----------------------------------------------------------------
 # ENDPOINTS DE DOCENTES Y PERFIL
@@ -166,8 +262,9 @@ async def enviar_propuesta_proyecto(
     archivo_pdf: UploadFile = File(...)
 ):
     """
-    El estudiante selecciona al docente recomendado y sube su PDF.
-    Se activa el plazo de 72 horas para respuesta del tutor.
+    El estudiante selecciona exactamente dos docentes recomendados y sube su PDF.
+    El primero que acepte será tutor; el segundo será posible revisor y el
+    algoritmo recomendará otra opción para que el DER elija al revisor final.
     """
     if archivo_pdf.content_type != "application/pdf":
         raise HTTPException(status_code=400, detail="Solo se permiten archivos PDF.")
@@ -199,7 +296,7 @@ async def enviar_propuesta_proyecto(
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     return {
-        "mensaje": "Propuesta enviada a los docentes seleccionados. Plazo de respuesta: 72 horas.",
+        "mensaje": "Propuesta enviada a los dos docentes seleccionados. Plazo de respuesta: 72 horas.",
         "proyectos": proyectos
     }
 
@@ -217,8 +314,8 @@ def obtener_buzon_docente(docente_id: int):
 @app.post("/api/v1/docentes/{docente_id}/proyectos/{proyecto_id}/responder")
 def responder_propuesta(docente_id: int, proyecto_id: int, datos: ResponderPropuestaRequest):
     """
-    El docente Acepta o Rechaza la propuesta.
-    Si Acepta, la IA asigna automáticamente a los Revisores del tema.
+    El docente acepta o rechaza la propuesta; la decisión final de revisor
+    corresponde al DER después de la aceptación.
     """
     try:
         resultado = responder_propuesta_docente(
@@ -233,7 +330,7 @@ def responder_propuesta(docente_id: int, proyecto_id: int, datos: ResponderPropu
         raise HTTPException(status_code=404, detail="Proyecto o docente no encontrado.")
     return {
         "mensaje": f"Propuesta {'aceptada' if datos.accion == 'aceptar' else 'rechazada'} correctamente.",
-        "resultado": resultado
+        "resultado": {"proyecto": resultado["proyecto"]}
     }
 
 @app.get("/api/v1/proyectos/{proyecto_id}/revisores")

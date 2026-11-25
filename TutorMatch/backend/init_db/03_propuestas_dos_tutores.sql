@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS proyectos_grado (
     pdf_documento_url VARCHAR(255),
     grupo_propuesta_id UUID,
     docente_tutor_id INT REFERENCES usuarios(id) ON DELETE SET NULL,
+    afinidad_score NUMERIC(5, 2) DEFAULT 0.0,
     estado VARCHAR(30) DEFAULT 'borrador',
     fecha_envio TIMESTAMP,
     fecha_limite_72h TIMESTAMP,
@@ -38,6 +39,9 @@ CREATE TABLE IF NOT EXISTS notificaciones (
 
 ALTER TABLE proyectos_grado
     ADD COLUMN IF NOT EXISTS grupo_propuesta_id UUID;
+
+ALTER TABLE proyectos_grado
+    ADD COLUMN IF NOT EXISTS afinidad_score NUMERIC(5, 2) DEFAULT 0.0;
 
 ALTER TABLE proyectos_grado
     DROP CONSTRAINT IF EXISTS proyectos_grado_estado_check;

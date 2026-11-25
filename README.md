@@ -1,153 +1,333 @@
-# 🎓 TutorMatch — Sistema Recomendador Inteligente con Redes Neuronales
-### Recomendación de Tutores y Revisores para Proyectos de Grado
-**Escuela Militar de Ingeniería (EMI) · Unidad Académica Cochabamba · Ingeniería de Sistemas**
+# TutorMatch
 
-Plataforma Web Progresiva (**PWA**) para celular y laptop que analiza temas tentativos de proyecto de grado de estudiantes de **8vo y 9no semestre**, recomendando mediante **Redes Neuronales / NLP** a los docentes tutores más aptos y designando automáticamente al comité de docentes revisores al ser aceptado el tema.
+Sistema web para apoyar la asignación de tutores y revisores de proyectos de
+grado de Ingeniería de Sistemas de la EMI, Unidad Académica Cochabamba. Analiza
+el tema propuesto, presenta recomendaciones por afinidad y permite que el
+estudiante, los docentes y el Docente de Educación Regular (DER) completen el
+flujo de asignación.
 
----
+> **Alcance:** TutorMatch facilita la recomendación y administración de
+> asignaciones académicas. No reemplaza la evaluación académica ni realiza
+> seguimiento de clases entre tutor y estudiante.
 
-## 🎯 1. Definición del Proyecto y Objetivos
+## Funcionalidades
 
-### ¿Qué problema queremos solucionar?
-Encontrar un **Docente apto según el tema propuesto o tentativo del estudiante**. Se busca erradicar el mal asesoramiento o desorientación en el proyecto de grado originado cuando la temática de tesis no corresponde a la especialidad o fuerte del docente tutor.
+### Estudiante
 
-### ¿Cuál es nuestro objetivo principal?
-* Conseguir que el sistema basado en **Redes Neuronales / Procesamiento de Lenguaje Natural (NLP)** recomiende al estudiante de Ingeniería de Sistemas cuál es el docente tutor más idóneo según su tema tentativo.
-* Recomendar y designar automáticamente al comité de **Docentes Revisores** una vez que el tutor acepte formalmente la tutoría.
-* **Aclaración de alcance:** *El sistema NO realiza seguimiento de clases del tutor con el estudiante*; su propósito es el emparejamiento inteligente, formalización con PDF y designación de revisores.
+- Inicia sesión con sus credenciales institucionales.
+- Ingresa el tema tentativo de su proyecto y consulta palabras clave y docentes
+  recomendados con porcentaje de afinidad.
+- Elige **exactamente dos docentes distintos** y adjunta la propuesta en PDF.
+- Puede tener un solo proyecto aceptado y un solo tutor activo a la vez.
+- Consulta el estado de su propuesta y recibe notificaciones sobre la respuesta
+  del tutor y la selección final del revisor.
+- Después de la aceptación, ve al tutor que aceptó; el segundo docente queda
+  como posible revisor y no como otro tutor visible.
 
----
+### Tutor y docente revisor
 
-## 👥 2. Público Objetivo y Responsabilidades
+- Revisa en su buzón los temas y documentos PDF enviados por estudiantes.
+- Acepta o rechaza propuestas; el primero que acepta se convierte en tutor.
+- Tiene un máximo de **3 pupilos aceptados como tutor**.
+- Puede ser considerado revisor por selección del estudiante o por recomendación
+  del algoritmo.
+- Tiene un máximo independiente de **4 proyectos con asignación definitiva
+  como revisor**. Las opciones pendientes no consumen cupo y las revisiones no
+  se cuentan como pupilos.
+- Consulta las notificaciones y la información del revisor final cuando el DER
+  confirma la asignación.
 
-1. **Estudiantes (8vo y 9no semestre):**
-   * Ingresan al sistema mediante su **Correo Institucional** (ej: `ipinayav@est.emi.edu.bo`) y su **Código SAGA** como contraseña (ej: `C11368-9`).
-   * Disponen de una caja de texto donde ingresan el **título tentativo del proyecto de grado** que están planificando.
-   * La Red Neuronal analiza el título, extrae palabras clave técnicas (ej: *IA, Arquitectura MVC, Automatización*) y calcula la afinidad con los docentes.
-   * El estudiante elige al docente más conveniente y adjunta su **documento formal en PDF**.
-   * Una vez enviado el documento, corre un **plazo reglamentario de 72 horas** para saber si el docente acepta o no.
-   * Si el docente no responde en 72 horas o rechaza el tema, el sistema le notifica al estudiante para que postule con otro tutor.
+### DER — Docente de Educación Regular
 
-2. **Docentes (Tutores de Grado):**
-   * Cuentan con un perfil donde se registran los cursos que dictan, sus especialidades, trayectoria y certificaciones.
-   * Disponen de un **Buzón de Mensajería / Avisos** donde reciben los proyectos tentativos de los estudiantes con su documento PDF adjunto.
-   * Tienen la facultad de **Aceptar** o **Rechazar** la propuesta de tesis.
-   * **Regla reglamentaria:** Un docente solo puede tener **máximo 3 pupilos** de grado simultáneos.
+- Accede a un panel administrativo protegido.
+- Crea y elimina cuentas de estudiantes y docentes. El semestre se fija en
+  8vo; para docentes registra especialidades y cursos.
+- Consulta reportes con estudiantes, docentes, proyectos y pupilos con sus
+  temas.
+- Ve separadamente el número de pupilos y de estudiantes asignados como
+  revisores por docente.
+- Para un proyecto aceptado, confirma como revisor una de las dos opciones:
+  el segundo docente elegido por el estudiante y otra recomendación del
+  algoritmo.
+- Si un proyecto histórico no tiene opciones de revisor, registra al docente
+  que el estudiante había elegido y solicita una alternativa algorítmica.
+- Exporta reportes como CSV compatible con Excel y puede imprimirlos o
+  guardarlos como PDF desde el navegador.
+- No puede eliminar usuarios que tengan propuestas o asignaciones que deban
+  conservarse como historial.
 
-3. **Docentes Revisores:**
-   * En cuanto el docente tutor acepta la propuesta del estudiante, el algoritmo de Red Neuronal recomienda y designa automáticamente a **2 Docentes Revisores** afines al tema propuesto (excluyendo al tutor para evitar conflicto de roles).
+### Flujo de propuesta y asignación
 
----
+1. El sistema analiza el tema, extrae palabras clave y recomienda docentes.
+2. El estudiante selecciona dos docentes y envía el PDF.
+3. Las dos propuestas llegan a los buzones de los docentes con un plazo de
+   respuesta de 72 horas.
+4. El primer docente que acepta queda como tutor. El otro docente queda como
+   posible revisor.
+5. Se registra una segunda opción de revisor recomendada por el algoritmo.
+6. El DER confirma una de las dos opciones. Se descarta la otra y se notifica al
+   estudiante quién fue asignado.
+7. El sistema valida los límites al crear propuestas y al confirmar la
+   asignación final. Un docente sin capacidad de revisión no se recomienda ni
+   puede recibir una quinta asignación.
 
-## 🧠 3. Modelo de Redes Neuronales y NLP
+Si los dos docentes rechazan la propuesta, el estudiante puede presentar otra
+solicitud seleccionando dos docentes distintos.
 
-1. **Tokenización y Extracción de Descriptores Técnicos:**
-   * El modelo extrae términos clave descartando palabras vacías (stopwords).
-   * *Ejemplo:* Entrada: `"Sistema de Automatización con IA para el caso de estudio Restaurante Kindomg Armando una Arquitectura MVC"`
-   * *Tokens extraídos:* `[IA, Automatización, Arquitectura, MVC, Restaurante]`.
-2. **Capa Semántica y Similitud Coseno:**
-   * Proyección en espacio vectorial TF-IDF / Embeddings cruzando los tokens del proyecto con las especialidades y cursos dictados por la plana docente.
-   * Generación de porcentaje de afinidad técnica en tiempo real.
-3. **Visualización 3D Interactiva (Three.js / React Three Fiber):**
-   * Gráfica frontal de la Red Neuronal Artificial: Capa de Entrada (Tokens) ➔ Capa Oculta (Pesos sinápticos / TF-IDF) ➔ Capa de Salida (Docentes Afines).
-   * Animación continua de paquetes de energía / pulsos viajando entre capas.
+## Recomendador
 
----
+La solución tiene dos partes relacionadas:
 
-## 🚀 4. ¿Cómo se corre el proyecto?
+- **Servicio de modelo:** servicio independiente basado en PyTorch con
+  arquitectura CNN + BiLSTM. Preprocesa texto en español, calcula puntuaciones
+  y devuelve un ranking de docentes. El entrenamiento y la inferencia usan los
+  datos y artefactos ubicados en
+  [`TutorMatch/modelo_de_recomendacion`](TutorMatch/modelo_de_recomendacion).
+- **Integración con el sistema:** la API consulta el servicio del modelo y
+  relaciona sus resultados con los perfiles y cupos actuales de PostgreSQL.
+  Cuando el servicio del modelo no está disponible, utiliza el respaldo
+  semántico implementado en el backend.
 
-### A. Base de Datos y Backend (Docker)
-1. Abre la aplicación **Docker Desktop** en tu computadora (asegúrate de que el motor esté corriendo).
-2. En una terminal en la carpeta raíz del proyecto, ejecuta:
-   ```powershell
-   cd TutorMatch
-   docker-compose up --build
-   ```
-3. Verifica los servicios activos en tu navegador:
-   * **Documentación interactiva Swagger API:** [http://localhost:8000/docs](http://localhost:8000/docs)
-   * **Comprobación de salud y conexión BD:** [http://localhost:8000/api/v1/health](http://localhost:8000/api/v1/health)
-   * **Listar docentes con perfil:** [http://localhost:8000/api/v1/docentes](http://localhost:8000/api/v1/docentes)
+La afinidad es una puntuación comparativa para ayudar a decidir; no representa
+una garantía de aceptación o de idoneidad académica. Los docentes sin cupos de
+tutoría o revisión no se ofrecen para el rol correspondiente.
 
-### B. Frontend PWA (React + Vite + Tailwind CSS)
-1. En una segunda terminal, navega a la carpeta de la PWA:
-   ```powershell
-   cd TutorMatch\pwa-tutorias
-   npm install       # Solo la primera vez si no tienes node_modules
-   npm run dev
-   ```
-2. Abre la URL local: **[http://localhost:5173/html/index.html](http://localhost:5173/html/index.html)**.
+El directorio del modelo también incluye scripts de entrenamiento, datos,
+artefactos versionados, pruebas y su documentación técnica independiente.
 
----
+## Arquitectura
 
-## 🔑 5. Cuentas de Prueba Oficiales (Documento EMI)
+```text
+Navegador
+   │
+   ├── Frontend React/Vite ─────────────── API FastAPI :8000
+   │                                           │
+   │                                           ├── PostgreSQL :5432
+   │                                           └── Modelo PyTorch :8000 (interno)
+   │
+   └── Service Worker y estado local
+       (caché de recursos web / IndexedDB)
+```
 
-| Rol | Correo Institucional | Código SAGA (Contraseña) | Especialidad / Semestre |
-| :--- | :--- | :--- | :--- |
-| **Estudiante** | `ipinayav@est.emi.edu.bo` | `C11368-9` | 8vo Semestre · Ing. de Sistemas |
-| **Docente Tutor** | `rmendoza@adm.emi.edu.bo` | `DOC-8821` | IA, Machine Learning, Automatización |
-| **Docente Tutor** | `psoria@adm.emi.edu.bo` | `DOC-9412` | Arquitectura de Software, MVC, Cloud |
-| **Docente Tutor** | `cfernandez@adm.emi.edu.bo` | `DOC-7319` | Bases de Datos, Ciberseguridad, Redes |
+Los componentes principales son:
 
----
+| Componente                | Tecnología                                                                        | Responsabilidad                                                                |
+| ------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Interfaz web              | React 18, Vite, Tailwind CSS, PostCSS y Autoprefixer                              | Inicio, paneles de estudiante, docente y DER                                   |
+| Visualización y animación | Three.js, React Three Fiber, Drei, Framer Motion, Anime.js, GSAP y Lottie         | Elementos visuales e interacción de la interfaz                                |
+| Gráficos                  | Recharts                                                                          | Componentes de visualización de datos                                          |
+| API del sistema           | Python 3.11, FastAPI, Pydantic, Uvicorn y python-multipart                        | Autenticación, perfiles, propuestas, carga de PDFs, recomendaciones y reportes |
+| Acceso a datos            | Psycopg2                                                                          | Comunicación de la API con PostgreSQL                                          |
+| Recomendador              | PyTorch, CNN + BiLSTM, NumPy, pandas y scikit-learn; respaldo semántico en Python | Análisis de temas y ranking de docentes                                        |
+| Persistencia              | PostgreSQL 15                                                                     | Usuarios, perfiles, proyectos, revisores y notificaciones                      |
+| Autorización DER          | PyJWT (HS256)                                                                     | Token firmado para proteger operaciones administrativas                        |
+| Contenedores              | Docker y Docker Compose                                                           | Ejecución coordinada de la base de datos, la API y el modelo                   |
 
-## 🐳 6. Servicios Orquestados en Docker Desktop
+El frontend registra un Service Worker en compilaciones de producción y guarda
+estado local con IndexedDB. El modo offline no sustituye a la API ni permite
+realizar operaciones que requieran guardar cambios en el servidor.
 
-| Contenedor | Imagen | Puerto | Descripción |
-| :--- | :--- | :--- | :--- |
-| **`tutormatch_postgres`** | `postgres:15-alpine` | `5432:5432` | Base de datos relacional PostgreSQL con esquema relacional (`usuarios`, `docente_perfiles`, `proyectos_grado`, `proyecto_revisores`, `notificaciones`). |
-| **`tutormatch_api`** | `Python 3.11-slim` | `8000:8000` | API REST en FastAPI con motor NLP y recarga en vivo (`--reload`). |
+## Requisitos
 
----
+- Windows, macOS o Linux.
+- Docker Desktop con Docker Compose.
+- Node.js y npm para ejecutar el frontend en desarrollo.
+- Python 3.11 si se desea ejecutar pruebas o componentes fuera de Docker.
 
-## 📁 7. Estructura de Carpetas del Proyecto
+## Configuración y ejecución local
+
+### 1. Configurar secretos
+
+Desde PowerShell, abre la carpeta de la aplicación y crea el archivo local de
+variables de entorno:
+
+```powershell
+cd TutorMatch
+Copy-Item .env.example .env
+```
+
+Edita `TutorMatch/.env` y define:
+
+- `JWT_SECRET_KEY`: una clave secreta aleatoria y privada. Puedes generar una
+  con `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+- `DER_ADMIN_PASSWORD`: la contraseña que utilizará la cuenta DER.
+- `DER_ADMIN_EMAIL`: opcional; si no se define, se usa el correo DER
+  configurado por defecto en `.env.example`.
+
+Usa una contraseña robusta y no publiques ni compartas `.env`, claves JWT o
+contraseñas.
+
+### 2. Iniciar base de datos, API y recomendador
+
+Desde `TutorMatch/`:
+
+```powershell
+docker compose up --build
+```
+
+Docker Compose inicia PostgreSQL, la API y el servicio del modelo. La primera
+construcción del contenedor del modelo puede tardar más mientras instala
+PyTorch; si faltan los artefactos requeridos, el contenedor los genera durante
+el inicio.
+
+Direcciones locales:
+
+- Interfaz Swagger de la API: [http://localhost:8000/docs](http://localhost:8000/docs)
+- Estado de la API y PostgreSQL:
+  [http://localhost:8000/api/v1/health](http://localhost:8000/api/v1/health)
+- Servicio de recomendación: puerto `8001`.
+- PostgreSQL: puerto `5432`.
+
+### 3. Ejecutar el frontend en desarrollo
+
+En otra terminal, desde la raíz del repositorio:
+
+```powershell
+cd TutorMatch\pwa-tutorias
+npm install
+npm run dev
+```
+
+Vite muestra la dirección local en la terminal y abre la interfaz en el
+navegador. Para generar una compilación de producción:
+
+```powershell
+npm run build
+```
+
+## Persistencia y base de datos
+
+PostgreSQL guarda sus datos en el volumen Docker `postgres_data`. Los documentos
+PDF se guardan en el directorio de uploads del backend. Los datos locales del
+navegador (IndexedDB) son independientes de la base de datos del servidor.
+
+Las migraciones están en
+[`TutorMatch/backend/init_db`](TutorMatch/backend/init_db):
+
+1. `01_init.sql` — esquema y cuentas iniciales.
+2. `02_sync_especialidades_docentes.sql` — perfiles y especialidades.
+3. `03_propuestas_dos_tutores.sql` — propuestas dirigidas a dos docentes y
+   estructura de revisores.
+4. `04_der_admin_reportes.sql` — rol DER, afinidades y soporte de reportes.
+5. `05_confirmacion_revisor_der.sql` — opciones y confirmación de revisores.
+6. `06_panel_der_datos.sql` — ajustes de datos del panel y semestre.
+7. `07_proyecto_reemplazado.sql` — conservación del historial de propuestas.
+8. `08_un_tutor_activo_por_estudiante.sql` — restricción de un proyecto aceptado
+   por estudiante.
+
+En una instalación nueva, PostgreSQL ejecuta estos scripts al crear la base de
+datos. Si el volumen ya existe, Docker **no vuelve a ejecutar automáticamente**
+los scripts de inicialización. Aplica manualmente las migraciones pendientes en
+orden y realiza una copia de seguridad antes de modificar una base con datos
+importantes. La migración 08 requiere resolver posibles proyectos aceptados
+duplicados antes de crear la restricción correspondiente.
+
+Las restricciones de **3 pupilos** y **4 revisiones asignadas** se calculan a
+partir de los proyectos vigentes; no requieren una columna adicional que se
+actualice manualmente.
+
+## API principal
+
+Todas las rutas de la API del sistema usan el prefijo `/api/v1`.
+
+| Método   | Ruta                                                            | Uso                                               |
+| -------- | --------------------------------------------------------------- | ------------------------------------------------- |
+| `GET`    | `/health`                                                       | Estado de API y conexión a la base de datos       |
+| `POST`   | `/auth/login`                                                   | Inicio de sesión institucional                    |
+| `POST`   | `/auth/registro`                                                | Registro de usuario                               |
+| `GET`    | `/docentes`                                                     | Listado de docentes, perfiles y capacidades       |
+| `PUT`    | `/docentes/{docente_id}/perfil`                                 | Actualización del perfil docente                  |
+| `POST`   | `/ia/analizar-tema`                                             | Palabras clave y recomendaciones de tutores       |
+| `GET`    | `/ia/recomendar-revisores`                                      | Recomendaciones de revisores para un tema y tutor |
+| `POST`   | `/proyectos/enviar`                                             | Envío de propuesta y PDF a dos docentes           |
+| `GET`    | `/proyectos/estudiante/{estudiante_id}`                         | Proyectos del estudiante                          |
+| `GET`    | `/docentes/{docente_id}/buzon`                                  | Propuestas recibidas por el docente               |
+| `POST`   | `/docentes/{docente_id}/proyectos/{proyecto_id}/responder`      | Aceptar o rechazar una propuesta                  |
+| `GET`    | `/proyectos/{proyecto_id}/revisores`                            | Consultar la asignación visible del revisor       |
+| `GET`    | `/usuarios/{usuario_id}/notificaciones`                         | Consultar notificaciones                          |
+| `PATCH`  | `/usuarios/{usuario_id}/notificaciones/{notificacion_id}/leida` | Marcar notificación como leída                    |
+| `GET`    | `/admin/reportes`                                               | Reportes DER                                      |
+| `POST`   | `/admin/usuarios`                                               | Crear estudiante o docente (DER)                  |
+| `DELETE` | `/admin/usuarios/{usuario_id}`                                  | Eliminar usuario elegible (DER)                   |
+| `POST`   | `/admin/proyectos/{proyecto_id}/opciones-revisor`               | Registrar opciones para proyecto histórico (DER)  |
+| `POST`   | `/admin/proyectos/{proyecto_id}/revisor`                        | Confirmar el revisor definitivo (DER)             |
+
+Las rutas de administración DER requieren el token de acceso firmado. La
+documentación interactiva completa, los esquemas de entrada y las respuestas
+están disponibles en `/docs` mientras la API está en ejecución.
+
+## Pruebas y validación
+
+Pruebas unitarias del backend:
+
+```powershell
+cd TutorMatch\backend
+python -m unittest discover -s tests
+```
+
+Pruebas unitarias del modelo:
+
+```powershell
+cd TutorMatch\modelo_de_recomendacion
+python -m unittest discover -s tests -p "test_*.py"
+```
+
+Compilación del frontend:
+
+```powershell
+cd TutorMatch\pwa-tutorias
+npm run build
+```
+
+Las pruebas del backend cubren autenticación/autorización, cuentas, propuestas,
+recomendaciones y asignación de revisores.
+
+## Estructura del repositorio
 
 ```text
 Proyect_TutorMatch/
-│
-├── README.md                           # Documentación principal del sistema
-├── readme_trabajados.md                # Bitácora cronológica de avances por fechas
-├── diagramas/                          # Diagramas UML y de Arquitectura
-├── documentacion/                      # Requisitos y especificaciones en Word/PDF
-│
+├── README.md
+├── README_usuarios.md
 └── TutorMatch/
-    ├── docker-compose.yml              # Orquestador Docker (PostgreSQL 15 + FastAPI)
-    │
-    ├── backend/                        # Backend API REST en Python
-    │   ├── Dockerfile
-    │   ├── requirements.txt            # FastAPI, Uvicorn, scikit-learn, psycopg2, pydantic
-    │   ├── main.py                     # Enrutador principal de endpoints REST (/api/v1/...)
-    │   ├── conexion.py                 # Conexión limpia a PostgreSQL
-    │   ├── init_db/
-    │   │   └── 01_init.sql             # Tablas: usuarios, docente_perfiles, proyectos_grado, proyecto_revisores
-    │   └── servicios/
-    │       ├── usuarios.py             # Login SAGA institucional y gestión de perfiles
-    │       ├── recomendador_neuronal.py# NLP: Extracción de tokens, TF-IDF y afinidad semántica
-    │       └── proyectos.py            # Gestión de propuestas, plazo 72h y asignación de revisores
-    │
-    └── pwa-tutorias/                   # Frontend PWA (React 18 + Vite + Tailwind CSS)
+    ├── docker-compose.yml
+    ├── .env.example
+    ├── backend/
+    │   ├── main.py
+    │   ├── conexion.py
+    │   ├── requirements.txt
+    │   ├── init_db/                 # Migraciones PostgreSQL
+    │   ├── servicios/               # Usuarios, seguridad, proyectos, recomendaciones
+    │   └── tests/                   # Pruebas de API y reglas de negocio
+    ├── modelo_de_recomendacion/
+    │   ├── app/                     # Modelo, NLP, datos y motor de inferencia
+    │   ├── tests/
+    │   ├── datos/
+    │   ├── artefactos/
+    │   ├── entrenar.py
+    │   └── recomendar.py
+    └── pwa-tutorias/
         ├── package.json
-        ├── html/index.html             # Punto de entrada HTML
-        ├── css/                        # Estilos y animaciones
+        ├── html/
+        ├── css/
+        ├── public/sw.js
         └── js/
             ├── components/
-            │   ├── NeuralNetwork3D.jsx # Visualizador 3D frontal de la Red Neuronal (Three.js)
-            │   ├── FlowPipeline.jsx    # Pipeline interactivo de 5 etapas
-            │   └── Brand.jsx
+            ├── offline/
             ├── pages/
-            │   ├── public/             # Landing page con explicación del modelo y problemática
+            │   ├── der/
             │   ├── student/
-            │   │   └── StudentPanel.jsx# Interfaz estudiante: red 3D, recálculo y subida de PDF
             │   └── tutor/
-            │       └── TutorPanel.jsx  # Buzón de proyectos (72h), límite 3 pupilos, CV y horarios
-            ├── store/                  # Estado de sesión y datos sincronizados
+            ├── store/
             └── utils/
-                └── api.js              # Cliente fetch hacia la API REST
 ```
 
----
+## Seguridad y datos
 
-## 🛠️ Tecnologías Empleadas
-* **Frontend:** React 18, Vite, Three.js, React Three Fiber, Tailwind CSS, Framer Motion, Anime.js, PWA Service Workers.
-* **Backend:** Python 3.11, FastAPI, Uvicorn, Scikit-learn (NLP / Vectorización TF-IDF / Similitud Coseno), Pydantic, Psycopg2.
-* **Base de Datos:** PostgreSQL 15 Alpine.
-* **Infraestructura:** Docker Desktop, Docker Compose.
+- Los secretos de ejecución se configuran localmente mediante variables de
+  entorno; no se deben guardar en Git.
+- El token de acceso firmado expira y las operaciones administrativas validan
+  el rol DER.
+- El sistema conserva proyectos y asignaciones como historial y no genera datos
+  académicos ficticios para los reportes.
+- Protege los documentos PDF y las copias de seguridad de PostgreSQL con las
+  mismas precauciones que los demás datos del proyecto.

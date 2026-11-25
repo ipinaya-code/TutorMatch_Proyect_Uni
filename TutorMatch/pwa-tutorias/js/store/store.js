@@ -1,7 +1,7 @@
 // Capa de datos y sesión institucional EMI TutorMatch
 import { useSyncExternalStore } from 'react'
 import { idbGet, idbSet } from '../offline/idb.js'
-import { apiLogin } from '../utils/api.js'
+import { apiLogin, setApiAccessToken } from '../utils/api.js'
 
 const KEY = 'tutormatch_emi_session_v5'
 const CAREER = 'Ingeniería de Sistemas'
@@ -79,7 +79,13 @@ function normalizarEstadoPersistido(estado) {
 
   const usuariosNormalizados = estado.users.map((usuario) => {
     const oficial = oficialesPorCorreo.get(usuario.email)
-    if (!oficial) return null
+    if (!oficial) {
+      return {
+        ...usuario,
+        pass: usuario.role === 'der' ? '' : usuario.pass,
+        backendId: usuario.backendId || null
+      }
+    }
     if (estado.session === usuario.id && usuario.id !== oficial.id) {
       requiereNuevoLogin = true
     }
@@ -124,13 +130,15 @@ function commit(fn) {
 export const act = {
   async login(email, pass) {
     const emailNorm = (email || '').trim().toLowerCase()
-    const passNorm = (pass || '').trim().toUpperCase()
+    const password = (pass || '').trim()
+    setApiAccessToken(null)
 
     // 1. Consulta directa a la API en Backend (PostgreSQL)
     try {
-      const resApi = await apiLogin(emailNorm, passNorm)
+      const resApi = await apiLogin(emailNorm, password)
       if (resApi.exito && resApi.datos?.usuario) {
         const u = resApi.datos.usuario
+        setApiAccessToken(resApi.datos.access_token)
         commit((d) => {
           let existente = d.users.find((x) => x.email === u.email)
           if (!existente) {
@@ -139,8 +147,8 @@ export const act = {
               backendId: String(u.id),
               name: u.nombre,
               email: u.email,
-              pass: passNorm,
-              codigo_saga: u.codigo_saga || passNorm,
+              pass: u.rol === 'der' ? '' : password,
+              codigo_saga: u.codigo_saga || password,
               role: u.rol,
               career: u.carrera || CAREER,
               semester: u.semestre || 8
@@ -152,7 +160,7 @@ export const act = {
             existente.name = u.nombre
             existente.role = u.rol
             existente.codigo_saga = u.codigo_saga
-            existente.pass = passNorm
+            existente.pass = u.rol === 'der' ? '' : password
             existente.career = u.carrera || CAREER
             existente.semester = u.semestre || 8
           }
@@ -167,7 +175,7 @@ export const act = {
 
     // 2. Consulta en la lista precargada de la BD institucional
     const encontrado = USUARIOS_OFICIALES_BD.find(
-      (u) => u.email.toLowerCase() === emailNorm && u.codigo_saga.toUpperCase() === passNorm
+      (u) => u.email.toLowerCase() === emailNorm && u.codigo_saga.toUpperCase() === password.toUpperCase()
     )
 
     if (encontrado) {
@@ -195,6 +203,7 @@ export const act = {
   },
 
   logout() {
+    setApiAccessToken(null)
     commit((d) => {
       d.session = null
       return d

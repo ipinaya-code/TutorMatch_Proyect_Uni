@@ -66,14 +66,14 @@ export default function Auth({ onBack }) {
           </label>
 
           <label className="block text-xs font-semibold uppercase tracking-wider text-bone/80">
-            Código SAGA (Contraseña)
+            Contraseña / Código SAGA
             <input
               required
               type="password"
               className="input mt-1.5 w-full bg-black/40 border-bone/20 focus:border-azul font-mono"
               value={f.codigo_saga}
               onChange={set('codigo_saga')}
-              placeholder="ejm: C11368-9 o DOC-1001"
+              placeholder="Ingresa tu contraseña o código SAGA"
             />
           </label>
 
@@ -84,7 +84,7 @@ export default function Auth({ onBack }) {
           )}
 
           <button className="btn btn-primary w-full !py-2.5 font-bold" disabled={loading}>
-            {loading ? 'Verificando en Base de Datos...' : 'Ingresar con SAGA'}
+            {loading ? 'Verificando en Base de Datos...' : 'Iniciar sesión'}
           </button>
         </form>
       </div>

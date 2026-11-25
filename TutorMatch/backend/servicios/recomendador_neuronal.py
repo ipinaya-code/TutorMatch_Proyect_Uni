@@ -1,52 +1,17 @@
+import json
 import os
-import sys
 import re
 import unicodedata
+from urllib.request import Request, urlopen
+
 from servicios.usuarios import obtener_especialidades_docentes, listar_docentes_con_perfil
 
-# Garantizar que RUTA_MODELO_DIR esté en sys.path tanto en Docker como en ejecución local
-DIRECTORIO_ACTUAL = os.path.dirname(os.path.abspath(__file__))
-# 1) Intento ruta relativa local (TutorMatch/modelo_de_recomendacion)
-RUTA_LOCAL = os.path.abspath(os.path.join(DIRECTORIO_ACTUAL, "..", "..", "modelo_de_recomendacion"))
-# 2) Intento ruta dentro de contenedor Docker
-RUTA_DOCKER = "/app/modelo_de_recomendacion"
+LIMITE_ESTUDIANTES_REVISOR = 4
 
-for ruta in [RUTA_LOCAL, RUTA_DOCKER]:
-    if os.path.exists(ruta) and ruta not in sys.path:
-        sys.path.insert(0, ruta)
-
-# Variable singleton para cachear el modelo en memoria
-_MODELO_PYTORCH = None
-_VOCAB = None
-_IDX_A_ETIQUETA = None
-_MAPA_ESPECIALIDADES = None
-_ESTADO_DOCENTES = None
-
-def inicializar_modelo_pytorch():
-    """
-    Carga en memoria una sola vez los pesos y artefactos del modelo
-    CNN + BiLSTM en PyTorch entrenado para los 15 tutores de la EMI.
-    """
-    global _MODELO_PYTORCH, _VOCAB, _IDX_A_ETIQUETA, _MAPA_ESPECIALIDADES, _ESTADO_DOCENTES
-    if _MODELO_PYTORCH is not None:
-        return _MODELO_PYTORCH, _VOCAB, _IDX_A_ETIQUETA, _MAPA_ESPECIALIDADES, _ESTADO_DOCENTES
-
-    try:
-        # Importación dinámica para evitar alertas estáticas del linter de VS Code
-        mod_rec = __import__('recomendar', fromlist=['cargar_modelo_y_artefactos'])
-        cargar_modelo_y_artefactos = getattr(mod_rec, 'cargar_modelo_y_artefactos')
-
-        modelo, vocab, etiq_a_idx, idx_a_etiq, mapa_esp, estado = cargar_modelo_y_artefactos()
-        _MODELO_PYTORCH = modelo
-        _VOCAB = vocab
-        _IDX_A_ETIQUETA = idx_a_etiq
-        _MAPA_ESPECIALIDADES = mapa_esp
-        _ESTADO_DOCENTES = estado
-        print("🧠 [TutorMatch Backend] Modelo PyTorch (CNN+BiLSTM) cargado exitosamente.")
-        return _MODELO_PYTORCH, _VOCAB, _IDX_A_ETIQUETA, _MAPA_ESPECIALIDADES, _ESTADO_DOCENTES
-    except Exception as e:
-        print(f"⚠️ [TutorMatch Backend] Nota al cargar PyTorch ({e}). Se usará motor semántico de respaldo.")
-        return None, None, None, None, None
+MODEL_API_URL = os.getenv(
+    "MODEL_API_URL",
+    "http://localhost:8001/recomendar",
+)
 
 def extraer_palabras_clave(texto_titulo: str):
     """
@@ -110,84 +75,160 @@ def cargar_especialidades_actuales(mapa_respaldo):
         print(f"Aviso: no se pudo cargar especialidades de PostgreSQL: {error}")
         return mapa_respaldo
 
+
+def solicitar_recomendaciones_modelo(titulo_proyecto: str):
+    """Solicita la inferencia al servicio independiente del modelo."""
+    cuerpo = json.dumps({"titulo": titulo_proyecto}).encode("utf-8")
+    solicitud = Request(
+        MODEL_API_URL,
+        data=cuerpo,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urlopen(solicitud, timeout=10) as respuesta:
+        return json.loads(respuesta.read().decode("utf-8"))
+
+
+def puntuar_afinidad_semantica(titulo_lower: str, palabras_clave: list[str], especialidades: list[str]):
+    score = 15.0
+    coincidencias = []
+    especialidades_lower = [especialidad.lower() for especialidad in especialidades]
+    for especialidad in especialidades_lower:
+        for palabra in palabras_clave:
+            if palabra in especialidad:
+                score += 35.0
+                if palabra not in coincidencias:
+                    coincidencias.append(palabra)
+    if "iot" in titulo_lower and "internet de las cosas" in especialidades_lower:
+        score += 50.0
+        if "iot" not in coincidencias:
+            coincidencias.append("iot")
+    if "movil" in titulo_lower and "desarrollo movil" in especialidades_lower:
+        score += 50.0
+        if "movil" not in coincidencias:
+            coincidencias.append("movil")
+    if ("ia" in titulo_lower or "predictivo" in titulo_lower) and "inteligencia artificial" in especialidades_lower:
+        score += 45.0
+        if "ia" not in coincidencias:
+            coincidencias.append("ia")
+    return min(round(score, 1), 100.0), coincidencias
+
+
 def recomendar_tutores_por_tema(titulo_proyecto: str, top_k: int = 5):
     """
-    Ejecuta el motor de inferencia de PyTorch (recomendar.py). Si el modelo
-    está inicializado lo usa directamente; si no, aplica el clasificador semántico
-    sobre los 15 docentes para garantizar respuesta inmediata.
+    Consulta el servicio independiente de inferencia. Si no está disponible,
+    aplica el clasificador semántico sobre los 15 docentes como respaldo.
     """
     palabras_clave = extraer_palabras_clave(titulo_proyecto)
-    modelo, vocab, idx_a_etiq, mapa_esp, estado = inicializar_modelo_pytorch()
-    mapa_esp = cargar_especialidades_actuales(mapa_esp or {
+    mapa_esp = cargar_especialidades_actuales({
         docente["nombre"]: docente["esp"] for docente in CATALOGO_15_DOCENTES
     })
     try:
+        docentes_bd = listar_docentes_con_perfil()
         ids_por_correo = {
-            docente["email"]: docente["id"]
-            for docente in listar_docentes_con_perfil()
+            docente["email"].strip().lower(): docente["id"]
+            for docente in docentes_bd
         }
     except Exception as error:
         print("Aviso: no se pudieron cargar IDs actuales de docentes:", error)
+        docentes_bd = []
         ids_por_correo = {}
+    docentes_bd_por_correo = {
+        docente["email"].strip().lower(): docente
+        for docente in docentes_bd
+    }
 
-    # 1. Ejecución con PyTorch si está disponible
-    if modelo is not None:
-        try:
-            # Importación dinámica por sys.modules para no marcar alertas estáticas en VS Code
-            motor_rec = __import__('app.motor_recomendacion', fromlist=['recomendar_tutores', 'cargar_estado_docentes'])
-            config_mod = __import__('app.config', fromlist=['ESTADO_DOCENTES_PATH'])
-
-            recomendar_tutores = getattr(motor_rec, 'recomendar_tutores')
-            cargar_estado_docentes = getattr(motor_rec, 'cargar_estado_docentes')
-            ESTADO_DOCENTES_PATH = getattr(config_mod, 'ESTADO_DOCENTES_PATH')
-
-            estado_actual = cargar_estado_docentes(ESTADO_DOCENTES_PATH) if os.path.exists(ESTADO_DOCENTES_PATH) else estado
-            predicciones = recomendar_tutores(
-                titulo=titulo_proyecto,
-                modelo=modelo,
-                vocab=vocab,
-                idx_a_etiqueta=idx_a_etiq,
-                mapa_especialidades=mapa_esp,
-                estado_docentes=estado_actual
+    try:
+        respuesta_modelo = solicitar_recomendaciones_modelo(titulo_proyecto)
+        recomendaciones = []
+        for prediccion in respuesta_modelo.get("recomendaciones", [])[:top_k]:
+            docente = next(
+                (item for item in CATALOGO_15_DOCENTES if item["nombre"] == prediccion.get("nombre")),
+                None,
             )
-
-            nombres_catalogo_oficial = {d["nombre"] for d in CATALOGO_15_DOCENTES}
-            predicciones = [
-                prediccion for prediccion in predicciones
-                if prediccion.get("nombre") in nombres_catalogo_oficial
+            if docente is None:
+                continue
+            docente_bd = docentes_bd_por_correo.get(docente["email"].lower())
+            if docente_bd and (
+                not docente_bd["activo_como_tutor"]
+                or docente_bd["cupos_disponibles"] <= 0
+                or docente_bd["cupos_revisoria_disponibles"] <= 0
+            ):
+                continue
+            especialidades = mapa_esp.get(docente["nombre"], prediccion.get("especialidades", []))
+            recomendaciones.append({
+                "docente_id": ids_por_correo.get(docente["email"].lower(), docente["id"]),
+                "nombre": docente["nombre"],
+                "email": docente["email"],
+                "cursos": ", ".join(especialidades),
+                "especialidades": ", ".join(especialidades),
+                "afinidad_porcentaje": round(float(prediccion["afinidad_porcentaje"]), 1),
+                "cupos_disponibles": (
+                    docente_bd["cupos_disponibles"]
+                    if docente_bd else prediccion.get("cupos_disponibles", docente["cupos"])
+                ),
+                "revisores_asignados": docente_bd["revisores_asignados"] if docente_bd else 0,
+                "cupos_revisoria_disponibles": (
+                    docente_bd["cupos_revisoria_disponibles"] if docente_bd
+                    else LIMITE_ESTUDIANTES_REVISOR
+                ),
+                "activo_como_revisor": (
+                    docente_bd.get("activo_como_revisor", True) if docente_bd else True
+                ),
+                "palabras_coincidentes": [
+                    palabra for palabra in palabras_clave
+                    if any(palabra in especialidad.lower() for especialidad in especialidades)
+                ],
+            })
+        ids_recomendados = {recomendacion["docente_id"] for recomendacion in recomendaciones}
+        correos_catalogo = {docente["email"].lower() for docente in CATALOGO_15_DOCENTES}
+        for docente_bd in docentes_bd:
+            correo = docente_bd["email"].strip().lower()
+            if (
+                docente_bd["rol"] != "docente"
+                or correo in correos_catalogo
+                or docente_bd["id"] in ids_recomendados
+                or not docente_bd["activo_como_tutor"]
+                or docente_bd["cupos_disponibles"] <= 0
+                or docente_bd["cupos_revisoria_disponibles"] <= 0
+            ):
+                continue
+            especialidades = [
+                especialidad.strip()
+                for especialidad in docente_bd["especialidades"].split(",")
+                if especialidad.strip()
             ]
-            if len(predicciones) < top_k:
-                raise ValueError(
-                    "Los artefactos del modelo no contienen suficientes docentes del catálogo oficial"
-                )
-
-            recomendaciones = []
-            for p in predicciones[:top_k]:
-                especialidades_lista = p.get("especialidades", [])
-                coincidencias = [k for k in palabras_clave if any(k in esp.lower() for esp in especialidades_lista)]
-
-                recomendaciones.append({
-                    "docente_id": ids_por_correo.get(
-                        next((d["email"] for d in CATALOGO_15_DOCENTES if d["nombre"] == p["nombre"]), ""),
-                        p.get("puesto", 1)
-                    ),
-                    "nombre": p["nombre"],
-                    "email": next((d["email"] for d in CATALOGO_15_DOCENTES if d["nombre"] == p["nombre"]), ""),
-                    "cursos": ", ".join(especialidades_lista),
-                    "especialidades": ", ".join(especialidades_lista),
-                    "afinidad_porcentaje": round(float(p["afinidad_porcentaje"]), 1),
-                    "cupos_disponibles": p.get("cupos_disponibles", 2),
-                    "palabras_coincidentes": coincidencias
-                })
-
+            if not especialidades:
+                continue
+            score, coincidencias = puntuar_afinidad_semantica(
+                (titulo_proyecto or "").lower(),
+                palabras_clave,
+                especialidades,
+            )
+            recomendaciones.append({
+                "docente_id": docente_bd["id"],
+                "nombre": docente_bd["nombre"],
+                "email": docente_bd["email"],
+                "cursos": docente_bd["cursos_dictados"],
+                "especialidades": ", ".join(especialidades),
+                "afinidad_porcentaje": score,
+                "cupos_disponibles": docente_bd["cupos_disponibles"],
+                "revisores_asignados": docente_bd["revisores_asignados"],
+                "cupos_revisoria_disponibles": docente_bd["cupos_revisoria_disponibles"],
+                "activo_como_revisor": docente_bd.get("activo_como_revisor", True),
+                "palabras_coincidentes": coincidencias,
+            })
+        if recomendaciones:
+            recomendaciones.sort(key=lambda item: item["afinidad_porcentaje"], reverse=True)
             return {
                 "titulo_evaluado": titulo_proyecto,
                 "palabras_clave": palabras_clave,
-                "motor": "PyTorch (CNN + BiLSTM) Oficial EMI",
-                "recomendaciones": recomendaciones
+                "motor": "API del modelo PyTorch (CNN + BiLSTM)",
+                "recomendaciones": recomendaciones,
             }
-        except Exception as e:
-            print("Aviso: inferencia PyTorch fallback por:", e)
+        raise ValueError("El servicio del modelo no devolvió docentes del catálogo oficial.")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"Aviso: servicio del modelo no disponible ({error}); se usará respaldo semántico.")
 
     # 2. Motor semántico resiliente de los 15 tutores (garantiza que siempre muestre datos)
     titulo_lower = (titulo_proyecto or "").lower()
@@ -197,39 +238,76 @@ def recomendar_tutores_por_tema(titulo_proyecto: str, top_k: int = 5):
     })
 
     for d in CATALOGO_15_DOCENTES:
-        score = 15.0
-        coincidencias = []
+        correo = d["email"].lower()
+        docente_bd = docentes_bd_por_correo.get(correo)
+        if docente_bd and (
+            not docente_bd["activo_como_tutor"]
+            or docente_bd["cupos_disponibles"] <= 0
+            or docente_bd["cupos_revisoria_disponibles"] <= 0
+        ):
+            continue
         especialidades = mapa_catalogo.get(d["nombre"], d["esp"])
-        for esp in especialidades:
-            esp_lower = esp.lower()
-            # Chequeo directo en el título
-            for k in palabras_clave:
-                if k in esp_lower:
-                    score += 35.0
-                    if k not in coincidencias:
-                        coincidencias.append(k)
-        
-        # Bonus por coincidencia exacta de frases
-        if "iot" in titulo_lower and "internet de las cosas" in [e.lower() for e in especialidades]:
-            score += 50.0
-            if "iot" not in coincidencias: coincidencias.append("iot")
-        if "movil" in titulo_lower and "desarrollo movil" in [e.lower() for e in especialidades]:
-            score += 50.0
-            if "movil" not in coincidencias: coincidencias.append("movil")
-        if ("ia" in titulo_lower or "predictivo" in titulo_lower) and "inteligencia artificial" in [e.lower() for e in especialidades]:
-            score += 45.0
-            if "ia" not in coincidencias: coincidencias.append("ia")
-
-        afinidad = min(round(score, 1), 100.0)
+        afinidad, coincidencias = puntuar_afinidad_semantica(
+            titulo_lower,
+            palabras_clave,
+            especialidades,
+        )
         resultados.append({
-            "docente_id": ids_por_correo.get(d["email"], d["id"]),
+            "docente_id": ids_por_correo.get(correo, d["id"]),
             "nombre": d["nombre"],
             "email": d["email"],
             "cursos": ", ".join(especialidades),
             "especialidades": ", ".join(especialidades),
             "afinidad_porcentaje": afinidad,
-            "cupos_disponibles": d["cupos"],
+            "cupos_disponibles": (
+                docente_bd["cupos_disponibles"] if docente_bd else d["cupos"]
+            ),
+            "revisores_asignados": docente_bd["revisores_asignados"] if docente_bd else 0,
+            "cupos_revisoria_disponibles": (
+                docente_bd["cupos_revisoria_disponibles"] if docente_bd
+                else LIMITE_ESTUDIANTES_REVISOR
+            ),
+            "activo_como_revisor": (
+                docente_bd.get("activo_como_revisor", True) if docente_bd else True
+            ),
             "palabras_coincidentes": coincidencias
+        })
+
+    correos_catalogo = {docente["email"].lower() for docente in CATALOGO_15_DOCENTES}
+    for docente_bd in docentes_bd:
+        correo = docente_bd["email"].strip().lower()
+        if (
+            docente_bd["rol"] != "docente"
+            or correo in correos_catalogo
+            or not docente_bd["activo_como_tutor"]
+            or docente_bd["cupos_disponibles"] <= 0
+            or docente_bd["cupos_revisoria_disponibles"] <= 0
+        ):
+            continue
+        especialidades = [
+            especialidad.strip()
+            for especialidad in docente_bd["especialidades"].split(",")
+            if especialidad.strip()
+        ]
+        if not especialidades:
+            continue
+        afinidad, coincidencias = puntuar_afinidad_semantica(
+            titulo_lower,
+            palabras_clave,
+            especialidades,
+        )
+        resultados.append({
+            "docente_id": docente_bd["id"],
+            "nombre": docente_bd["nombre"],
+            "email": docente_bd["email"],
+            "cursos": docente_bd["cursos_dictados"],
+            "especialidades": ", ".join(especialidades),
+            "afinidad_porcentaje": afinidad,
+            "cupos_disponibles": docente_bd["cupos_disponibles"],
+            "revisores_asignados": docente_bd["revisores_asignados"],
+            "cupos_revisoria_disponibles": docente_bd["cupos_revisoria_disponibles"],
+            "activo_como_revisor": docente_bd.get("activo_como_revisor", True),
+            "palabras_coincidentes": coincidencias,
         })
 
     resultados.sort(key=lambda x: (len(x["palabras_coincidentes"]), x["afinidad_porcentaje"]), reverse=True)
@@ -243,14 +321,55 @@ def recomendar_tutores_por_tema(titulo_proyecto: str, top_k: int = 5):
 
 def recomendar_revisores_por_tema(titulo_proyecto: str, docente_tutor_id: int, cantidad: int = 2):
     """
-    Recomienda 2 docentes revisores afines al tema excluyendo al docente tutor.
+    Recomienda docentes habilitados como revisores y excluye al tutor.
     """
-    res = recomendar_tutores_por_tema(titulo_proyecto, top_k=10)
-    revisores = [
-        r for r in res["recomendaciones"]
-        if r["docente_id"] != docente_tutor_id
-    ]
+    res = recomendar_tutores_por_tema(titulo_proyecto, top_k=15)
+    recomendaciones_por_id = {
+        recomendacion["docente_id"]: recomendacion
+        for recomendacion in res["recomendaciones"]
+    }
+    revisores = []
+    palabras_clave = res["palabras_clave"]
+    for docente in listar_docentes_con_perfil():
+        if (
+            docente["id"] == docente_tutor_id
+            or docente["rol"] != "docente"
+            or not docente["activo_como_revisor"]
+            or docente["cupos_revisoria_disponibles"] <= 0
+        ):
+            continue
+        recomendacion = recomendaciones_por_id.get(docente["id"])
+        if recomendacion:
+            revisores.append(recomendacion)
+            continue
+
+        especialidades = [
+            especialidad.strip()
+            for especialidad in docente["especialidades"].split(",")
+            if especialidad.strip()
+        ]
+        if not especialidades:
+            continue
+        afinidad, coincidencias = puntuar_afinidad_semantica(
+            (titulo_proyecto or "").lower(),
+            palabras_clave,
+            especialidades,
+        )
+        revisores.append({
+            "docente_id": docente["id"],
+            "nombre": docente["nombre"],
+            "email": docente["email"],
+            "cursos": docente["cursos_dictados"],
+            "especialidades": ", ".join(especialidades),
+            "afinidad_porcentaje": afinidad,
+            "cupos_disponibles": docente["cupos_disponibles"],
+            "revisores_asignados": docente["revisores_asignados"],
+            "cupos_revisoria_disponibles": docente["cupos_revisoria_disponibles"],
+            "palabras_coincidentes": coincidencias,
+        })
+
+    revisores.sort(key=lambda item: item["afinidad_porcentaje"], reverse=True)
     return {
-        "palabras_clave": res["palabras_clave"],
+        "palabras_clave": palabras_clave,
         "revisores_recomendados": revisores[:cantidad]
     }

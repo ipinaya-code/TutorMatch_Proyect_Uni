@@ -3,19 +3,27 @@
 // ==============================================================
 export const API_BASE_URL = 'http://localhost:8000/api/v1'
 export const API_ORIGIN = API_BASE_URL.replace(/\/api\/v1$/, '')
+const TOKEN_KEY = 'tutormatch_access_token'
 
-async function peticion(endpoint, metodo = 'GET', cuerpo = null, esFormData = false) {
+export function setApiAccessToken(token) {
+  if (token) sessionStorage.setItem(TOKEN_KEY, token)
+  else sessionStorage.removeItem(TOKEN_KEY)
+}
+
+async function peticion(endpoint, metodo = 'GET', cuerpo = null, esFormData = false, timeoutMs = 1500) {
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 1500) // 1.5 segundos máximo
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
-    const opciones = { method: metodo, signal: controller.signal }
+    const opciones = { method: metodo, signal: controller.signal, headers: {} }
+    const token = sessionStorage.getItem(TOKEN_KEY)
+    if (token) opciones.headers.Authorization = `Bearer ${token}`
     
     if (cuerpo) {
       if (esFormData) {
         opciones.body = cuerpo // Fetch asigna el multipart header automáticamente
       } else {
-        opciones.headers = { 'Content-Type': 'application/json' }
+        opciones.headers['Content-Type'] = 'application/json'
         opciones.body = JSON.stringify(cuerpo)
       }
     }
@@ -38,7 +46,7 @@ async function peticion(endpoint, metodo = 'GET', cuerpo = null, esFormData = fa
 export async function apiLogin(email, codigoSaga) {
   return await peticion('/auth/login', 'POST', {
     email: email.trim().toLowerCase(),
-    codigo_saga: codigoSaga.trim().toUpperCase()
+    codigo_saga: codigoSaga.trim()
   })
 }
 
@@ -104,6 +112,30 @@ export async function apiListarNotificaciones(usuarioId) {
 
 export async function apiMarcarNotificacionLeida(usuarioId, notificacionId) {
   return await peticion(`/usuarios/${usuarioId}/notificaciones/${notificacionId}/leida`, 'PATCH')
+}
+
+export async function apiAdminReportes() {
+  return await peticion('/admin/reportes')
+}
+
+export async function apiAdminAsignarRevisor(proyectoId, revisorId) {
+  return await peticion(`/admin/proyectos/${proyectoId}/revisor`, 'POST', {
+    revisor_id: revisorId
+  })
+}
+
+export async function apiAdminRegistrarOpcionesRevisor(proyectoId, revisorEstudianteId) {
+  return await peticion(`/admin/proyectos/${proyectoId}/opciones-revisor`, 'POST', {
+    revisor_estudiante_id: revisorEstudianteId
+  }, false, 15000)
+}
+
+export async function apiAdminCrearUsuario(datos) {
+  return await peticion('/admin/usuarios', 'POST', datos)
+}
+
+export async function apiAdminEliminarUsuario(usuarioId) {
+  return await peticion(`/admin/usuarios/${usuarioId}`, 'DELETE')
 }
 
 // --------------------------------------------------------------

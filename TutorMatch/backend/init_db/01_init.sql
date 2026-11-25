@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
     email VARCHAR(120) UNIQUE NOT NULL,       -- Correo institucional
     codigo_saga VARCHAR(50) NOT NULL,         -- Código SAGA oficial (usado como contraseña)
     password_hash VARCHAR(255) NOT NULL,
-    rol VARCHAR(30) NOT NULL CHECK (rol IN ('estudiante', 'docente', 'revisor')),
+    rol VARCHAR(30) NOT NULL CHECK (rol IN ('estudiante', 'docente', 'revisor', 'der')),
     carrera VARCHAR(100) DEFAULT 'Ingeniería de Sistemas',
     semestre INT DEFAULT 8,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS proyectos_grado (
     pdf_documento_url VARCHAR(255),
     grupo_propuesta_id UUID,
     docente_tutor_id INT REFERENCES usuarios(id) ON DELETE SET NULL,
+    afinidad_score NUMERIC(5, 2) DEFAULT 0.0,
     estado VARCHAR(30) DEFAULT 'borrador' CHECK (estado IN ('borrador', 'enviado_a_tutor', 'aceptado', 'rechazado', 'expirado_72h', 'revisor_asignado')),
     fecha_envio TIMESTAMP,
     fecha_limite_72h TIMESTAMP,
