@@ -127,6 +127,39 @@ El frontend registra un Service Worker en compilaciones de producción y guarda
 estado local con IndexedDB. El modo offline no sustituye a la API ni permite
 realizar operaciones que requieran guardar cambios en el servidor.
 
+### Diagramas
+
+Las imágenes se pueden abrir para ampliarlas. Se regeneran desde la raíz del
+repositorio con `python diagramas/generar_diagramas.py`.
+
+<details>
+<summary>Diagrama de despliegue</summary>
+
+![Diagrama de despliegue de TutorMatch](diagramas/Despliegue/diagrama_despliegue.png)
+
+</details>
+
+<details>
+<summary>Diagrama de clases</summary>
+
+![Diagrama de clases de TutorMatch](<diagramas/Diagrama de clases/diagrama_clases.png>)
+
+</details>
+
+<details>
+<summary>Diagrama entidad-relación</summary>
+
+![Diagrama entidad-relación de TutorMatch](diagramas/Entidad-Relacion/diagrama_entidad_relacion.png)
+
+</details>
+
+<details>
+<summary>Diagrama de flujo de datos (DFD nivel 1)</summary>
+
+![Diagrama de flujo de datos de TutorMatch](<diagramas/Flujo de datos/flujo_de_datos.png>)
+
+</details>
+
 ## Requisitos
 
 - Windows, macOS o Linux.
